@@ -80,6 +80,7 @@ All plugins from the Claude Code marketplace, including:
 Global rules applied to every session:
 - Git workflow (branches, worktrees, commits)
 - GitHub operations (repo protection, issue sync)
+- GitLab migration (merge requests and CI for Informal projects)
 - Code standards (paths, frontmatter, datetime)
 - AST-grep integration for structural code search
 
@@ -89,7 +90,7 @@ Copy to `~/.claude/`:
 
 ```bash
 # Clone
-git clone https://github.com/gerald-ica/claude-code-config.git
+git clone https://gitlab.com/informal-network/claude-code-config.git
 
 # Copy configs (backup existing first)
 cp -r claude-code-config/* ~/.claude/
