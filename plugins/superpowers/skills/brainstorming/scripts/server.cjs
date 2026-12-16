@@ -113,15 +113,65 @@ function wrapInFrame(content) {
   return frameTemplate.replace('<!-- CONTENT -->', content);
 }
 
+// The regular files inside contentDir that may be served, as { name, path }
+// entries.
+//
+// The list is built from the directory's own listing, so a file that is not
+// really there cannot be named by a request. Each path is canonicalised and
+// required to still sit directly inside the canonical content root, and only
+// regular files are listed (withFileTypes reports a symlink as the link
+// itself, not as its target), so a symlink cannot be used to reach a file
+// outside the content directory.
+function listServableFiles(contentDir) {
+  const files = [];
+  let entries;
+  let root;
+  try {
+    entries = fs.readdirSync(contentDir, { withFileTypes: true });
+    root = fs.realpathSync(contentDir);
+  } catch (e) {
+    return files;
+  }
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const candidate = path.join(root, entry.name);
+    let resolved;
+    try {
+      resolved = fs.realpathSync(candidate);
+    } catch (e) {
+      continue;
+    }
+    // The canonical path must be the listed file itself, directly inside the
+    // canonical content root. Anything else means the entry is a symlink, or
+    // changed under us between the listing and the canonicalisation.
+    if (resolved !== candidate) continue;
+    if (path.dirname(resolved) !== root) continue;
+    files.push({ name: entry.name, path: resolved });
+  }
+  return files;
+}
+
+// The most recently written screen in the content directory, or null when
+// there is none.
+//
+// Only files from the servable list count, so a screen is always a regular
+// file inside CONTENT_DIR. A file that disappears between the listing and
+// the stat is skipped rather than crashing the server.
 function getNewestScreen() {
-  const files = fs.readdirSync(CONTENT_DIR)
-    .filter(f => f.endsWith('.html'))
-    .map(f => {
-      const fp = path.join(CONTENT_DIR, f);
-      return { path: fp, mtime: fs.statSync(fp).mtime.getTime() };
-    })
-    .sort((a, b) => b.mtime - a.mtime);
-  return files.length > 0 ? files[0].path : null;
+  const screens = [];
+  for (const file of listServableFiles(CONTENT_DIR)) {
+    if (!file.name.endsWith('.html')) continue;
+    let mtime;
+    try {
+      mtime = fs.statSync(file.path).mtime.getTime();
+    } catch (e) {
+      continue;
+    }
+    screens.push({ path: file.path, mtime });
+  }
+  screens.sort((a, b) => b.mtime - a.mtime);
+  return screens.length > 0 ? screens[0].path : null;
 }
 
 // ========== HTTP Request Handler ==========
@@ -143,21 +193,27 @@ function handleRequest(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(html);
   } else if (req.method === 'GET' && req.url.startsWith('/files/')) {
-    // Serve only regular files that sit directly in CONTENT_DIR. The name is
-    // the last path segment (query string dropped), so '..', '.', an empty
-    // name or a directory can neither escape CONTENT_DIR nor crash the read.
+    // Serve a regular file from the content directory. The requested name is
+    // only ever used to pick an entry from the directory listing; the path
+    // that is read comes from that listing, so no request text reaches the
+    // filesystem and neither a traversal sequence nor a symlink can lead
+    // outside CONTENT_DIR.
     const fileName = path.basename(req.url.slice(7).split('?')[0]);
-    const filePath = path.resolve(CONTENT_DIR, fileName);
-    let body = null;
-    if (fileName && fileName !== '.' && fileName !== '..' &&
-        path.dirname(filePath) === path.resolve(CONTENT_DIR)) {
-      try {
-        if (fs.statSync(filePath).isFile()) body = fs.readFileSync(filePath);
-      } catch (e) {
-        body = null;
-      }
+    let filePath = null;
+    for (const file of listServableFiles(CONTENT_DIR)) {
+      if (file.name !== fileName) continue;
+      filePath = file.path;
+      break;
     }
-    if (body === null) {
+    if (!filePath) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
+    let body;
+    try {
+      body = fs.readFileSync(filePath);
+    } catch (e) {
       res.writeHead(404);
       res.end('Not found');
       return;
@@ -363,4 +419,4 @@ if (require.main === module) {
   startServer();
 }
 
-module.exports = { computeAcceptKey, encodeFrame, decodeFrame, OPCODES };
+module.exports = { computeAcceptKey, encodeFrame, decodeFrame, OPCODES, listServableFiles };
