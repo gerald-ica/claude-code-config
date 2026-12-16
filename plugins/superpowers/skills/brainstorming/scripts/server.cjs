@@ -405,9 +405,12 @@ function startServer() {
   }
 
   server.listen(PORT, HOST, () => {
+    // Report the port actually bound, which differs from PORT when the OS
+    // assigns one (BRAINSTORM_PORT=0).
+    const boundPort = server.address().port;
     const info = JSON.stringify({
-      type: 'server-started', port: Number(PORT), host: HOST,
-      url_host: URL_HOST, url: 'http://' + URL_HOST + ':' + PORT,
+      type: 'server-started', port: boundPort, host: HOST,
+      url_host: URL_HOST, url: 'http://' + URL_HOST + ':' + boundPort,
       screen_dir: CONTENT_DIR, state_dir: STATE_DIR
     });
     console.log(info);

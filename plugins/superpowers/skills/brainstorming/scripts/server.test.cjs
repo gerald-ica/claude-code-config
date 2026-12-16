@@ -100,6 +100,8 @@ function startServer(contentDir) {
         ...process.env,
         BRAINSTORM_DIR: path.dirname(contentDir),
         BRAINSTORM_HOST: HOST,
+        // Port 0 lets the OS pick a free port, so two servers never collide.
+        BRAINSTORM_PORT: '0',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
