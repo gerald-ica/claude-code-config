@@ -143,9 +143,21 @@ function handleRequest(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(html);
   } else if (req.method === 'GET' && req.url.startsWith('/files/')) {
-    const fileName = req.url.slice(7);
-    const filePath = path.join(CONTENT_DIR, path.basename(fileName));
-    if (!fs.existsSync(filePath)) {
+    // Serve only regular files that sit directly in CONTENT_DIR. The name is
+    // the last path segment (query string dropped), so '..', '.', an empty
+    // name or a directory can neither escape CONTENT_DIR nor crash the read.
+    const fileName = path.basename(req.url.slice(7).split('?')[0]);
+    const filePath = path.resolve(CONTENT_DIR, fileName);
+    let body = null;
+    if (fileName && fileName !== '.' && fileName !== '..' &&
+        path.dirname(filePath) === path.resolve(CONTENT_DIR)) {
+      try {
+        if (fs.statSync(filePath).isFile()) body = fs.readFileSync(filePath);
+      } catch (e) {
+        body = null;
+      }
+    }
+    if (body === null) {
       res.writeHead(404);
       res.end('Not found');
       return;
@@ -153,7 +165,7 @@ function handleRequest(req, res) {
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     res.writeHead(200, { 'Content-Type': contentType });
-    res.end(fs.readFileSync(filePath));
+    res.end(body);
   } else {
     res.writeHead(404);
     res.end('Not found');

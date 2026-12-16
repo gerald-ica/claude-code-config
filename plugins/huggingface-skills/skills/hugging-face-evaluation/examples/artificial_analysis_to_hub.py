@@ -51,7 +51,7 @@ if not HF_TOKEN:
 
 
 def get_model_evaluations_data(creator_slug, model_name):
-    response = requests.get(URL, headers=HEADERS)
+    response = requests.get(URL, headers=HEADERS, timeout=30)
     response_data = response.json()["data"]
     for model in response_data:
         if (
