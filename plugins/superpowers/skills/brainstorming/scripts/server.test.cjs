@@ -184,6 +184,22 @@ test('a dangling symlink in the content directory does not crash the server', as
   }
 });
 
+test('a screen that cannot be read does not crash the server', async () => {
+  const { content } = makeContentDir();
+  const server = await startServer(content);
+  try {
+    // The root route lists the newest screen and then reads it. A file that
+    // stats fine but cannot be read puts the read in the failure state the
+    // reviewer flagged, without depending on a timing race.
+    fs.chmodSync(path.join(content, 'screen.html'), 0o000);
+    const res = await get(server.port, '/');
+    assert.strictEqual(res.status, 200);
+    assert.match(res.body, /Waiting for the agent/);
+  } finally {
+    server.stop();
+  }
+});
+
 test('the /files/ route ignores the query string', async () => {
   const { content } = makeContentDir();
   const server = await startServer(content);

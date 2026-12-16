@@ -180,9 +180,18 @@ function handleRequest(req, res) {
   touchActivity();
   if (req.method === 'GET' && req.url === '/') {
     const screenFile = getNewestScreen();
-    let html = screenFile
-      ? (raw => isFullDocument(raw) ? raw : wrapInFrame(raw))(fs.readFileSync(screenFile, 'utf-8'))
-      : WAITING_PAGE;
+    let html = WAITING_PAGE;
+    if (screenFile) {
+      try {
+        const raw = fs.readFileSync(screenFile, 'utf-8');
+        html = isFullDocument(raw) ? raw : wrapInFrame(raw);
+      } catch (e) {
+        // The screen was deleted or swapped between the listing and the read.
+        // Fall back to the waiting page instead of throwing out of the
+        // request handler, which would take the server down.
+        html = WAITING_PAGE;
+      }
+    }
 
     if (html.includes('</body>')) {
       html = html.replace('</body>', helperInjection + '\n</body>');
